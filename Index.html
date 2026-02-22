@@ -1,0 +1,150 @@
+<script>
+let currentLocation = null;
+let countdownInterval = null;
+
+/* ---------------- SCREEN CONTROLS ---------------- */
+
+function showLocationScreen() {
+  document.getElementById("welcomeScreen").classList.remove("active");
+  document.getElementById("locationScreen").classList.add("active");
+}
+
+function goBack() {
+  clearInterval(countdownInterval);
+  document.getElementById("countdownScreen").classList.remove("active");
+  document.getElementById("locationScreen").classList.add("active");
+}
+
+/* ---------------- START COUNTDOWN ---------------- */
+
+async function startCountdown() {
+  const locationSelect = document.getElementById("locationSelect");
+  if (!locationSelect.value) {
+    alert("Please select your location");
+    return;
+  }
+
+  const [lat, lon, timezone] = locationSelect.value.split(',');
+  const locationName =
+    locationSelect.options[locationSelect.selectedIndex].text;
+
+  currentLocation = {
+    latitude: parseFloat(lat),
+    longitude: parseFloat(lon),
+    timezone,
+    name: locationName,
+  };
+
+  document.getElementById("locationScreen").classList.remove("active");
+  document.getElementById("countdownScreen").classList.add("active");
+  document.getElementById("locationDisplay").textContent = locationName;
+
+  updateCountdown();
+  countdownInterval = setInterval(updateCountdown, 1000);
+}
+
+/* ---------------- COUNTDOWN LOGIC ---------------- */
+
+function updateCountdown() {
+  if (!currentLocation) return;
+
+  const now = new Date();
+
+  const iftarTime = calculateMaghrib(
+    currentLocation.latitude,
+    currentLocation.longitude,
+    currentLocation.timezone,
+    now
+  );
+
+  let target = new Date(iftarTime);
+
+  if (target <= now) {
+    const tomorrow = new Date(now);
+    tomorrow.setDate(now.getDate() + 1);
+    target = calculateMaghrib(
+      currentLocation.latitude,
+      currentLocation.longitude,
+      currentLocation.timezone,
+      tomorrow
+    );
+  }
+
+  const diff = target - now;
+
+  if (diff <= 0) {
+    document.getElementById("countdown").innerHTML =
+      "🌙 It's Iftar Time! 🌙";
+    clearInterval(countdownInterval);
+    return;
+  }
+
+  const h = Math.floor(diff / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  const s = Math.floor((diff % 60000) / 1000);
+
+  document.getElementById("countdown").innerHTML =
+    `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+
+  updateHijriDate(now);
+}
+
+/* ---------------- HIJRI DATE ---------------- */
+
+function updateHijriDate(date) {
+  const hijri = new Intl.DateTimeFormat(
+    "en-TN-u-ca-islamic",
+    { day: "numeric", month: "long", year: "numeric" }
+  ).format(date);
+
+  document.getElementById("hijriDate").textContent =
+    `Hijri Date: ${hijri}`;
+}
+
+/* ---------------- SUNSET CALCULATION ---------------- */
+
+function calculateMaghrib(lat, lon, timeZone, date) {
+
+  const rad = Math.PI / 180;
+  const Jday = (date.getTime() / 86400000) + 2440587.5;
+  const n = Jday - 2451545.0;
+
+  const L = (280.46 + 0.9856474 * n) % 360;
+  const g = (357.528 + 0.9856003 * n) % 360;
+
+  const lambda =
+    L + 1.915 * Math.sin(g * rad) + 0.02 * Math.sin(2 * g * rad);
+
+  const epsilon = 23.439 - 0.0000004 * n;
+
+  const decl =
+    Math.asin(Math.sin(epsilon * rad) * Math.sin(lambda * rad)) / rad;
+
+  const eqTime =
+    4 * (L - (Math.atan2(
+      Math.cos(epsilon * rad) * Math.sin(lambda * rad),
+      Math.cos(lambda * rad)
+    ) / rad));
+
+  const solarNoon =
+    720 - 4 * lon - eqTime;
+
+  const ha =
+    Math.acos(
+      (Math.sin(-0.833 * rad) -
+        Math.sin(lat * rad) * Math.sin(decl * rad)) /
+      (Math.cos(lat * rad) * Math.cos(decl * rad))
+    ) / rad;
+
+  const sunsetMinutes = solarNoon + ha * 4;
+
+  const utcDate = new Date(Date.UTC(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate(),
+    0, 0, sunsetMinutes
+  ));
+
+  return utcDate;
+}
+</script>
